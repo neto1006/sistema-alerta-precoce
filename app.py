@@ -1,19 +1,15 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.tree import DecisionTreeClassifier, plot_tree
-from sklearn.metrics import (
-    accuracy_score,
-    classification_report,
-    confusion_matrix
-)
 import matplotlib.pyplot as plt
 
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
 
-# ============================================================
-# CONFIGURAÇÃO DA PÁGINA
-# ============================================================
+
+# =====================================================
+# CONFIGURAÇÃO
+# =====================================================
 
 st.set_page_config(
     page_title="Sistema de Alerta Precoce",
@@ -22,183 +18,88 @@ st.set_page_config(
 )
 
 
-# ============================================================
+# =====================================================
 # TÍTULO
-# ============================================================
+# =====================================================
 
 st.title("🎓 Sistema de Alerta Precoce")
 st.subheader("Risco de Retenção Escolar")
 
 st.write(
-    "Sistema baseado no projeto acadêmico de análise "
-    "do risco de retenção escolar."
+    "Aplicativo de análise educacional baseado "
+    "em Inteligência Artificial."
 )
 
 
-# ============================================================
-# FUNÇÃO PARA PREPARAR OS DADOS
-# ============================================================
+# =====================================================
+# UPLOAD DA BASE
+# =====================================================
 
-def preparar_dados(df):
-
-    df = df.copy()
-
-    colunas_necessarias = [
-        "nota1",
-        "nota2",
-        "nota3",
-        "frequencia",
-        "atrasos",
-        "participacao",
-        "passou_ano_anterior"
-    ]
-
-    faltantes = [
-        coluna
-        for coluna in colunas_necessarias
-        if coluna not in df.columns
-    ]
-
-    if faltantes:
-
-        raise ValueError(
-            "A base não possui as seguintes colunas: "
-            + ", ".join(faltantes)
-        )
-
-    # Converter valores para números
-
-    for coluna in colunas_necessarias:
-
-        df[coluna] = pd.to_numeric(
-            df[coluna],
-            errors="coerce"
-        )
-
-    # Remover registros incompletos
-
-    df = df.dropna(
-        subset=colunas_necessarias
-    ).copy()
-
-    # ========================================================
-    # MÉDIA DAS NOTAS
-    # ========================================================
-
-    df["media_notas"] = (
-        df["nota1"]
-        + df["nota2"]
-        + df["nota3"]
-    ) / 3
-
-    # ========================================================
-    # DEFINIÇÃO DO ALVO
-    # ========================================================
-
-    df["aprovado"] = (
-        (df["media_notas"] >= 6.0)
-        &
-        (df["frequencia"] >= 75.0)
-    ).astype(int)
-
-    # ========================================================
-    # RUÍDO DE 5%
-    # ========================================================
-
-    noise_idx = df.sample(
-        frac=0.05,
-        random_state=42
-    ).index
-
-    df.loc[
-        noise_idx,
-        "aprovado"
-    ] = (
-        1 -
-        df.loc[
-            noise_idx,
-            "aprovado"
-        ]
-    )
-
-    return df
-
-
-# ============================================================
-# UPLOAD DO CSV
-# ============================================================
-
-st.sidebar.header("📂 Carregar dados")
+st.sidebar.header("📂 Carregar base de dados")
 
 arquivo = st.sidebar.file_uploader(
-    "Selecione sua base CSV",
+    "Selecione o arquivo CSV",
     type=["csv"]
 )
 
 
-# ============================================================
-# CASO NENHUM ARQUIVO TENHA SIDO ENVIADO
-# ============================================================
+# =====================================================
+# SE NÃO CARREGAR ARQUIVO
+# =====================================================
 
 if arquivo is None:
 
     st.info(
-        "👈 Envie o arquivo CSV usando o botão "
-        "na barra lateral."
+        "👈 Para começar, envie sua base CSV "
+        "usando o botão na barra lateral."
     )
 
     st.markdown("""
-    ### Como utilizar
+    ### 📚 Como funciona
 
-    **1.** Clique em "Browse files" ou "Procurar arquivos".
+    Este sistema analisa os dados educacionais dos alunos
+    e utiliza Inteligência Artificial para identificar
+    alunos aprovados ou em risco de retenção.
 
-    **2.** Escolha sua base CSV.
+    ### Variáveis utilizadas
 
-    **3.** Aguarde o carregamento.
-
-    **4.** O sistema irá analisar os dados.
-
-    **5.** Utilize as abas para visualizar os resultados.
-
-    ### Colunas esperadas
-
-    - nota1
-    - nota2
-    - nota3
-    - frequencia
-    - atrasos
-    - participacao
-    - passou_ano_anterior
+    - Nota 1
+    - Nota 2
+    - Nota 3
+    - Frequência
+    - Atrasos
+    - Participação
+    - Aprovação no ano anterior
     """)
 
     st.stop()
 
 
-# ============================================================
-# LEITURA DA BASE
-# ============================================================
+# =====================================================
+# CARREGAR CSV
+# =====================================================
 
 try:
 
-    df = pd.read_csv(arquivo)
-
-    df = preparar_dados(df)
+    dados = pd.read_csv(arquivo)
 
 except Exception as erro:
 
     st.error(
-        f"Não foi possível processar a base: {erro}"
+        f"Erro ao carregar o arquivo: {erro}"
     )
 
     st.stop()
 
 
-# ============================================================
-# VARIÁVEIS UTILIZADAS PELA IA
-# ============================================================
+# =====================================================
+# VERIFICAR COLUNAS
+# =====================================================
 
-features = [
-    "media_notas",
+colunas_necessarias = [
+    "nota1",
+    "nota2",
+    "nota3",
     "frequencia",
     "atrasos",
     "participacao",
@@ -206,16 +107,93 @@ features = [
 ]
 
 
-X = df[features]
+colunas_faltantes = [
+    coluna
+    for coluna in colunas_necessarias
+    if coluna not in dados.columns
+]
 
-y = df["aprovado"]
+
+if colunas_faltantes:
+
+    st.error(
+        "A base não possui estas colunas: "
+        + ", ".join(colunas_faltantes)
+    )
+
+    st.stop()
 
 
-# ============================================================
+# =====================================================
+# TRANSFORMAR COLUNAS EM NÚMEROS
+# =====================================================
+
+for coluna in colunas_necessarias:
+
+    dados[coluna] = pd.to_numeric(
+        dados[coluna],
+        errors="coerce"
+    )
+
+
+# Remover valores vazios
+
+dados = dados.dropna(
+    subset=colunas_necessarias
+)
+
+
+# =====================================================
+# CALCULAR MÉDIA
+# =====================================================
+
+dados["media_notas"] = (
+
+    dados["nota1"]
+    + dados["nota2"]
+    + dados["nota3"]
+
+) / 3
+
+
+# =====================================================
+# CRIAR VARIÁVEL ALVO
+# =====================================================
+
+dados["aprovado"] = (
+
+    (dados["media_notas"] >= 6.0)
+    &
+    (dados["frequencia"] >= 75.0)
+
+).astype(int)
+
+
+# =====================================================
+# VARIÁVEIS DA INTELIGÊNCIA ARTIFICIAL
+# =====================================================
+
+variaveis = [
+
+    "media_notas",
+    "frequencia",
+    "atrasos",
+    "participacao",
+    "passou_ano_anterior"
+
+]
+
+
+X = dados[variaveis]
+
+y = dados["aprovado"]
+
+
+# =====================================================
 # DIVISÃO DOS DADOS
-# ============================================================
+# =====================================================
 
-X_train, X_test, y_train, y_test = train_test_split(
+X_treino, X_teste, y_treino, y_teste = train_test_split(
 
     X,
     y,
@@ -225,55 +203,61 @@ X_train, X_test, y_train, y_test = train_test_split(
     random_state=42,
 
     stratify=y
+
 )
 
 
-# ============================================================
-# MODELO
-# ============================================================
+# =====================================================
+# CRIAR MODELO
+# =====================================================
 
-model = DecisionTreeClassifier(
+modelo = DecisionTreeClassifier(
 
     max_depth=3,
 
     random_state=42
+
 )
 
 
-# ============================================================
-# TREINAMENTO
-# ============================================================
+# =====================================================
+# TREINAR MODELO
+# =====================================================
 
-model.fit(
-    X_train,
-    y_train
+modelo.fit(
+
+    X_treino,
+    y_treino
+
 )
 
 
-# ============================================================
-# PREVISÕES
-# ============================================================
+# =====================================================
+# FAZER PREVISÕES
+# =====================================================
 
-y_pred = model.predict(
-    X_test
+previsoes = modelo.predict(
+    X_teste
 )
 
 
-# ============================================================
+# =====================================================
 # ACURÁCIA
-# ============================================================
+# =====================================================
 
-accuracy = accuracy_score(
-    y_test,
-    y_pred
+acuracia = accuracy_score(
+
+    y_teste,
+    previsoes
+
 )
 
 
-# ============================================================
-# ABAS DO SISTEMA
-# ============================================================
+# =====================================================
+# ABAS
+# =====================================================
 
-aba_dashboard, aba_ia, aba_previsao, aba_dados = st.tabs(
+aba1, aba2, aba3, aba4 = st.tabs(
 
     [
         "📊 Dashboard",
@@ -285,28 +269,32 @@ aba_dashboard, aba_ia, aba_previsao, aba_dados = st.tabs(
 )
 
 
-# ============================================================
+# =====================================================
 # DASHBOARD
-# ============================================================
+# =====================================================
 
-with aba_dashboard:
+with aba1:
 
     st.header(
         "📊 Dashboard educacional"
     )
 
-    quantidade_alunos = len(df)
 
-    media_geral = df[
+    total_alunos = len(dados)
+
+
+    media_geral = dados[
         "media_notas"
     ].mean()
 
-    quantidade_aprovados = (
-        df["aprovado"] == 1
+
+    aprovados = (
+        dados["aprovado"] == 1
     ).sum()
 
-    quantidade_risco = (
-        df["aprovado"] == 0
+
+    risco = (
+        dados["aprovado"] == 0
     ).sum()
 
 
@@ -314,8 +302,8 @@ with aba_dashboard:
 
 
     col1.metric(
-        "👥 Alunos",
-        quantidade_alunos
+        "👥 Total de alunos",
+        total_alunos
     )
 
 
@@ -327,98 +315,86 @@ with aba_dashboard:
 
     col3.metric(
         "✅ Aprovados",
-        quantidade_aprovados
+        aprovados
     )
 
 
     col4.metric(
         "⚠️ Em risco",
-        quantidade_risco
+        risco
     )
 
 
     st.divider()
 
 
-    # ========================================================
-    # GRÁFICO DE NOTAS
-    # ========================================================
-
-    col1, col2 = st.columns(2)
-
-
-    with col1:
-
-        st.subheader(
-            "📈 Distribuição das médias"
-        )
-
-        fig, ax = plt.subplots()
-
-        ax.hist(
-            df["media_notas"],
-            bins=12
-        )
-
-        ax.set_xlabel(
-            "Média das notas"
-        )
-
-        ax.set_ylabel(
-            "Quantidade de alunos"
-        )
-
-        st.pyplot(fig)
-
-        plt.close(fig)
-
-
-    # ========================================================
-    # SITUAÇÃO
-    # ========================================================
-
-    with col2:
-
-        st.subheader(
-            "📊 Situação dos alunos"
-        )
-
-        situacao = (
-
-            df["aprovado"]
-            .map({
-                0: "Em risco",
-                1: "Aprovado"
-            })
-            .value_counts()
-
-        )
-
-        st.bar_chart(
-            situacao
-        )
-
-
-    # ========================================================
-    # FREQUÊNCIA X NOTA
-    # ========================================================
+    # =================================================
+    # GRÁFICO DAS MÉDIAS
+    # =================================================
 
     st.subheader(
-        "📚 Frequência x Média"
-    )
-
-    st.scatter_chart(
-        df,
-        x="frequencia",
-        y="media_notas"
+        "📈 Distribuição das médias"
     )
 
 
-# ============================================================
+    fig, ax = plt.subplots()
+
+
+    ax.hist(
+        dados["media_notas"],
+        bins=10
+    )
+
+
+    ax.set_xlabel(
+        "Média das notas"
+    )
+
+
+    ax.set_ylabel(
+        "Quantidade de alunos"
+    )
+
+
+    st.pyplot(fig)
+
+
+    plt.close(fig)
+
+
+    # =================================================
+    # SITUAÇÃO
+    # =================================================
+
+    st.subheader(
+        "📊 Situação dos alunos"
+    )
+
+
+    situacao = (
+
+        dados["aprovado"]
+
+        .map({
+            0: "Em risco",
+            1: "Aprovado"
+        })
+
+        .value_counts()
+
+    )
+
+
+    st.bar_chart(
+        situacao
+    )
+
+
+# =====================================================
 # INTELIGÊNCIA ARTIFICIAL
-# ============================================================
+# =====================================================
 
-with aba_ia:
+with aba2:
 
     st.header(
         "🤖 Inteligência Artificial"
@@ -426,21 +402,20 @@ with aba_ia:
 
 
     st.metric(
-        "🎯 Acurácia do modelo",
-        f"{accuracy * 100:.1f}%"
+        "🎯 Acurácia",
+        f"{acuracia * 100:.2f}%"
     )
 
 
     st.write(
         "Modelo utilizado: "
-        "**Árvore de Decisão** "
-        "com profundidade máxima igual a 3."
+        "**Árvore de Decisão**."
     )
 
 
-    # ========================================================
+    # =================================================
     # MATRIZ DE CONFUSÃO
-    # ========================================================
+    # =================================================
 
     st.subheader(
         "📊 Matriz de Confusão"
@@ -448,8 +423,10 @@ with aba_ia:
 
 
     matriz = confusion_matrix(
-        y_test,
-        y_pred
+
+        y_teste,
+        previsoes
+
     )
 
 
@@ -467,7 +444,7 @@ with aba_ia:
 
 
     ax.set_ylabel(
-        "Valor real"
+        "Real"
     )
 
 
@@ -486,22 +463,27 @@ with aba_ia:
         for j in range(2):
 
             ax.text(
+
                 j,
                 i,
+
                 matriz[i, j],
+
                 ha="center",
                 va="center"
+
             )
 
 
     st.pyplot(fig)
 
+
     plt.close(fig)
 
 
-    # ========================================================
+    # =================================================
     # RELATÓRIO
-    # ========================================================
+    # =================================================
 
     st.subheader(
         "📋 Relatório de classificação"
@@ -510,9 +492,9 @@ with aba_ia:
 
     relatorio = classification_report(
 
-        y_test,
+        y_teste,
 
-        y_pred,
+        previsoes,
 
         target_names=[
             "Em risco",
@@ -520,22 +502,22 @@ with aba_ia:
         ],
 
         output_dict=True
+
     )
-
-
-    relatorio_df = pd.DataFrame(
-        relatorio
-    ).transpose()
 
 
     st.dataframe(
-        relatorio_df.round(3)
+
+        pd.DataFrame(
+            relatorio
+        ).transpose().round(3)
+
     )
 
 
-    # ========================================================
+    # =================================================
     # IMPORTÂNCIA DAS VARIÁVEIS
-    # ========================================================
+    # =================================================
 
     st.subheader(
         "📌 Importância das variáveis"
@@ -544,10 +526,10 @@ with aba_ia:
 
     importancia = pd.DataFrame({
 
-        "Variável": features,
+        "Variável": variaveis,
 
         "Importância":
-        model.feature_importances_
+            modelo.feature_importances_
 
     })
 
@@ -566,12 +548,13 @@ with aba_ia:
         importancia.set_index(
             "Variável"
         )
+
     )
 
 
-    # ========================================================
+    # =================================================
     # ÁRVORE
-    # ========================================================
+    # =================================================
 
     st.subheader(
         "🌳 Árvore de decisão"
@@ -579,15 +562,15 @@ with aba_ia:
 
 
     fig, ax = plt.subplots(
-        figsize=(16, 8)
+        figsize=(15, 8)
     )
 
 
     plot_tree(
 
-        model,
+        modelo,
 
-        feature_names=features,
+        feature_names=variaveis,
 
         class_names=[
             "Em risco",
@@ -597,19 +580,21 @@ with aba_ia:
         filled=True,
 
         ax=ax
+
     )
 
 
     st.pyplot(fig)
 
+
     plt.close(fig)
 
 
-# ============================================================
-# PREVISÃO DE UM NOVO ALUNO
-# ============================================================
+# =====================================================
+# PREVER UM NOVO ALUNO
+# =====================================================
 
-with aba_previsao:
+with aba3:
 
     st.header(
         "🔮 Previsão de um novo aluno"
@@ -617,12 +602,12 @@ with aba_previsao:
 
 
     st.write(
-        "Digite as informações do aluno "
-        "para que o modelo faça uma classificação."
+        "Informe os dados abaixo para "
+        "a Inteligência Artificial realizar uma previsão."
     )
 
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
 
 
     with col1:
@@ -666,10 +651,10 @@ with aba_previsao:
 
 
         atrasos = st.number_input(
-            "Quantidade de atrasos",
+            "Atrasos",
             min_value=0,
             max_value=100,
-            value=3
+            value=2
         )
 
 
@@ -682,28 +667,31 @@ with aba_previsao:
         )
 
 
-    with col3:
+    passou_ano_anterior = st.selectbox(
 
-        passou = st.selectbox(
+        "Passou no ano anterior?",
 
-            "Passou no ano anterior?",
+        [
+            0,
+            1
+        ],
 
-            [0, 1],
+        format_func=lambda x:
+            "Sim" if x == 1 else "Não"
 
-            format_func=lambda x:
-                "Sim" if x == 1 else "Não"
-
-        )
+    )
 
 
     media = (
-        nota1 +
-        nota2 +
-        nota3
+
+        nota1
+        + nota2
+        + nota3
+
     ) / 3
 
 
-    entrada = pd.DataFrame({
+    dados_aluno = pd.DataFrame({
 
         "media_notas": [media],
 
@@ -713,131 +701,89 @@ with aba_previsao:
 
         "participacao": [participacao],
 
-        "passou_ano_anterior": [passou]
+        "passou_ano_anterior":
+            [passou_ano_anterior]
 
     })
 
 
     if st.button(
-        "🔍 Analisar aluno",
-        type="primary"
+        "🔍 Analisar aluno"
     ):
 
-        previsao = int(
-            model.predict(
-                entrada
-            )[0]
-        )
+
+        resultado = modelo.predict(
+            dados_aluno
+        )[0]
 
 
-        probabilidade = float(
-
-            model.predict_proba(
-                entrada
-            )[0, 1]
-
-        )
+        probabilidade = modelo.predict_proba(
+            dados_aluno
+        )[0][1]
 
 
         st.divider()
 
 
         st.metric(
-            "📈 Média do aluno",
+            "📈 Média",
             f"{media:.2f}"
         )
 
 
         st.metric(
-            "🎯 Chance estimada de aprovação",
+            "🎯 Probabilidade de aprovação",
             f"{probabilidade * 100:.1f}%"
         )
 
 
-        if previsao == 1:
+        if resultado == 1:
 
             st.success(
-                "😀 A IA classificou o aluno como **APROVADO**."
+                "😀 Resultado: APROVADO"
             )
 
         else:
 
             st.warning(
-                "⚠️ A IA identificou **RISCO DE RETENÇÃO**."
+                "⚠️ Resultado: RISCO DE RETENÇÃO"
             )
 
 
-# ============================================================
+# =====================================================
 # DADOS
-# ============================================================
+# =====================================================
 
-with aba_dados:
+with aba4:
 
     st.header(
-        "📋 Dados utilizados"
+        "📋 Base de dados"
     )
 
 
-    filtro = st.selectbox(
-
-        "Filtrar situação",
-
-        [
-            "Todos",
-            "Aprovados",
-            "Em risco"
-        ]
-
+    st.write(
+        f"A base possui {len(dados)} registros."
     )
-
-
-    visualizar = df.copy()
-
-
-    visualizar["situação"] = (
-
-        visualizar["aprovado"]
-
-        .map({
-            0: "Em risco",
-            1: "Aprovado"
-        })
-
-    )
-
-
-    if filtro == "Aprovados":
-
-        visualizar = visualizar[
-            visualizar["aprovado"] == 1
-        ]
-
-
-    elif filtro == "Em risco":
-
-        visualizar = visualizar[
-            visualizar["aprovado"] == 0
-        ]
 
 
     st.dataframe(
-        visualizar,
+        dados,
         use_container_width=True
     )
 
 
-    # ========================================================
+    # =================================================
     # DOWNLOAD
-    # ========================================================
+    # =================================================
 
-    csv = visualizar.to_csv(
+    csv = dados.to_csv(
         index=False
     ).encode("utf-8")
 
 
     st.download_button(
 
-        "📥 Baixar resultados em CSV",
+        "📥 Baixar resultados",
 
         data=csv,
 
@@ -849,13 +795,13 @@ with aba_dados:
     )
 
 
-# ============================================================
+# =====================================================
 # RODAPÉ
-# ============================================================
+# =====================================================
 
 st.sidebar.divider()
 
-st.sidebar.caption(
+st.sidebar.write(
     "🎓 Sistema de Alerta Precoce"
 )
 
